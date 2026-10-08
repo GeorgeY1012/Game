@@ -157,7 +157,8 @@ class NeonReversalLevelHalf:
 
         # Final chunk of first half.
         for x in range(36000, 40000, 165):
-            self.obstacles.append(Obstacle(x=x, y=self.platform_y - rng.choice([34, 42, 52, 64, 76]), w=48, h=rng.choice([34, 42, 52, 64, 76]), kind="spike", stationary=True))
+            h = rng.choice([34, 42, 52, 64, 76])
+            self.obstacles.append(Obstacle(x=x, y=self.platform_y - h, w=48, h=h, kind="spike", stationary=True))
 
         # Longer optional branch windows for secret coin paths.
         self._add_branch_coin_cluster(rng, 3400, 5100, upper=True)
@@ -2281,7 +2282,7 @@ LEVEL1_PATTERN_SCRIPT = [
 def apply_pattern_script(level, rng):
     """Expand authored script entries into additional hazards and optional branch coins."""
     for _, x, mode, h, gap, lane, branch in LEVEL1_PATTERN_SCRIPT:
-        if x > LEVEL_IMPLEMENTED_LENGTH:
+        if not 0 <= x < LEVEL_IMPLEMENTED_LENGTH:
             continue
         if mode == "arrow":
             level.obstacles.append(Obstacle(x=x, y=max(80, min(SCREEN_HEIGHT-90, lane)), w=30, h=30 + (h % 22), kind="arrow_hazard", stationary=False, speed_x=-rng.uniform(4.8, 9.8)))
@@ -2302,7 +2303,6 @@ def apply_pattern_script(level, rng):
             level.branch_windows.append((start_x, end_x, 628))
             if rng.random() < 0.40:
                 level.coins.append(Coin((start_x + end_x) / 2, 676))
-        return MODE_CUBE, 1
 
 
 class Game:

@@ -13,6 +13,8 @@ SCREEN_HEIGHT = 720
 FPS = 60
 LEVEL_TOTAL_LENGTH = 80_000
 LEVEL_IMPLEMENTED_LENGTH = 80_000
+SECOND_HALF_START = 40_000
+HALF_LENGTH = LEVEL_IMPLEMENTED_LENGTH - SECOND_HALF_START
 
 # Speed ramps from fast to faster.
 BASE_SCROLL_SPEED = 8.5
@@ -109,6 +111,11 @@ class NeonReversalLevelSecondHalf:
             (31500, 36000, MODE_ARROW, 1),
             (36000, 40000, MODE_CUBE, 1),
         ]
+        # Author each half locally, then convert once to absolute world X.
+        self.mode_segments = [
+            (start + SECOND_HALF_START, end + SECOND_HALF_START, mode, sign)
+            for start, end, mode, sign in self.mode_segments
+        ]
         self.obstacles: list[Obstacle] = []
         self.coins: list[Coin] = []
         self.branch_windows = []
@@ -155,9 +162,10 @@ class NeonReversalLevelSecondHalf:
         for x in range(31500, 36000, 130):
             self.obstacles.append(Obstacle(x=x, y=rng.randint(90, SCREEN_HEIGHT - 90), w=rng.choice([28, 34, 38]), h=rng.choice([26, 30, 34, 42]), kind="arrow_hazard", stationary=False, speed_x=-rng.uniform(5.5, 9.4)))
 
-        # Final chunk of first half.
+        # Final chunk of the locally authored second half.
         for x in range(36000, 40000, 165):
-            self.obstacles.append(Obstacle(x=x, y=self.platform_y - rng.choice([34, 42, 52, 64, 76]), w=48, h=rng.choice([34, 42, 52, 64, 76]), kind="spike", stationary=True))
+            h = rng.choice([34, 42, 52, 64, 76])
+            self.obstacles.append(Obstacle(x=x, y=self.platform_y - h, w=48, h=h, kind="spike", stationary=True))
 
         # Longer optional branch windows for secret coin paths.
         self._add_branch_coin_cluster(rng, 3400, 5100, upper=True)
@@ -169,9 +177,19 @@ class NeonReversalLevelSecondHalf:
         # Apply extended authored script for high-density hazards and long optional branches.
         apply_pattern_script(self, rng)
 
-        # Keep only second-half world content and enforce exactly three secret coins in this chunk.
-        self.obstacles = [o for o in self.obstacles if o.x >= SECOND_HALF_START and o.x <= LEVEL_IMPLEMENTED_LENGTH]
-        self.branch_windows = [w for w in self.branch_windows if w[1] >= SECOND_HALF_START]
+        # Convert procedural and scripted content before checking world bounds.
+        for obstacle in self.obstacles:
+            obstacle.x += SECOND_HALF_START
+        self.obstacles = [
+            o for o in self.obstacles
+            if SECOND_HALF_START <= o.x < LEVEL_IMPLEMENTED_LENGTH
+        ]
+        self.branch_windows = [
+            (start + SECOND_HALF_START, end + SECOND_HALF_START, y)
+            for start, end, y in self.branch_windows
+            if 0 <= start < end <= HALF_LENGTH
+        ]
+        # Exactly three secret coins, already expressed in world coordinates.
         self.coins = [
             Coin(46_800, 280),
             Coin(61_200, 650),
@@ -2291,7 +2309,7 @@ LEVEL1_PATTERN_SCRIPT = [
 def apply_pattern_script(level, rng):
     """Expand authored script entries into additional hazards and optional branch coins."""
     for _, x, mode, h, gap, lane, branch in LEVEL1_PATTERN_SCRIPT:
-        if x > LEVEL_IMPLEMENTED_LENGTH:
+        if not 0 <= x < HALF_LENGTH:
             continue
         if mode == "arrow":
             level.obstacles.append(Obstacle(x=x, y=max(80, min(SCREEN_HEIGHT-90, lane)), w=30, h=30 + (h % 22), kind="arrow_hazard", stationary=False, speed_x=-rng.uniform(4.8, 9.8)))
@@ -2302,26 +2320,23 @@ def apply_pattern_script(level, rng):
 
         if branch == "upper":
             start_x = x
-            end_x = min(LEVEL_IMPLEMENTED_LENGTH, x + gap + 420)
+            end_x = min(HALF_LENGTH, x + gap + 420)
             level.branch_windows.append((start_x, end_x, 340))
             if rng.random() < 0.45:
                 level.coins.append(Coin((start_x + end_x) / 2, 280))
         elif branch == "lower":
             start_x = x
-            end_x = min(LEVEL_IMPLEMENTED_LENGTH, x + gap + 380)
+            end_x = min(HALF_LENGTH, x + gap + 380)
             level.branch_windows.append((start_x, end_x, 628))
             if rng.random() < 0.40:
                 level.coins.append(Coin((start_x + end_x) / 2, 676))
-        return MODE_CUBE, 1
 
-
-SECOND_HALF_START = 40_000
 
 class Game:
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-        pygame.display.set_caption("Neon Reversal - Level 1 (First Half)")
+        pygame.display.set_caption("Neon Reversal - Level 1 (Second Half)")
         self.clock = pygame.time.Clock()
         self.font = pygame.font.SysFont("consolas", 28)
         self.small = pygame.font.SysFont("consolas", 20)
@@ -2330,7 +2345,7 @@ class Game:
         self.level = NeonReversalLevelSecondHalf()
 
         self.running = True
-        self.scroll_x = 0.0
+        self.scroll_x = float(SECOND_HALF_START)
         self.holding = False
         self.progress = float(SECOND_HALF_START)
         self.coins_collected = 0
